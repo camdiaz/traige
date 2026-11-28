@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import * as dotenv from 'dotenv';
+dotenv.config();
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import * as express from 'express';
@@ -14,7 +16,7 @@ async function bootstrap() {
   app.use(express.raw({ type: 'image/*', limit: '5mb' }));
 
   app.setGlobalPrefix('api');
-  app.enableCors({ origin: '*', allowedHeaders: 'Content-Type,X-Device-Token' });
+  app.enableCors({ origin: '*', allowedHeaders: 'Content-Type,X-Device-Token,Authorization' });
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);

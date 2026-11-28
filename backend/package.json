@@ -5,7 +5,8 @@
   "scripts": {
     "start": "node dist/main",
     "start:dev": "nest start --watch",
-    "build": "nest build"
+    "build": "nest build --webpack",
+    "build:tsc": "nest build"
   },
   "dependencies": {
     "@nestjs/common": "^10.0.0",
@@ -16,6 +17,7 @@
     "@nestjs/serve-static": "^4.0.0",
     "@nestjs/typeorm": "^10.0.2",
     "bcrypt": "^5.1.1",
+    "dotenv": "^16.6.1",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pg": "^8.11.3",

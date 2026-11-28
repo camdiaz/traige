@@ -55,6 +55,9 @@ export function TriajeView() {
   const [audioLevel, setAudioLevel] = useState(0);
   const fileAudRef = useRef<HTMLInputElement>(null);
   const recTimerRef = useRef<ReturnType<typeof setInterval>>();
+  const recRef = useRef<MediaRecorder | null>(null);
+  const recStreamRef = useRef<MediaStream | null>(null);
+  const recStartingRef = useRef(false);
   const actxRef = useRef<AudioContext | null>(null);
 
   // --- dictation ---
@@ -104,8 +107,10 @@ export function TriajeView() {
   useEffect(() => {
     return () => {
       stream?.getTracks().forEach(t => t.stop());
-      if (rec) { try { rec.stop(); } catch {} }
       clearInterval(recTimerRef.current);
+      const mr = recRef.current;
+      if (mr && mr.state !== 'inactive') { try { mr.stop(); } catch {} }
+      recStreamRef.current?.getTracks().forEach(t => t.stop());
     };
   }, []);
 
@@ -216,8 +221,27 @@ export function TriajeView() {
   }
 
   // Audio
+  // Detiene todo de inmediato (timer, micrófono, UI) sin esperar a que el
+  // navegador termine de entregar el audio en onstop.
+  function stopRecording() {
+    clearInterval(recTimerRef.current);
+    recTimerRef.current = undefined;
+    const mr = recRef.current;
+    if (mr && mr.state !== 'inactive') {
+      try { mr.stop(); } catch {}
+    }
+    recStreamRef.current?.getTracks().forEach(t => t.stop());
+    recStreamRef.current = null;
+    recRef.current = null;
+    setRec(null);
+    setAudioLevel(0);
+    setRecTime('');
+  }
+
   async function startRecording() {
-    if (rec) { rec.stop(); return; }
+    if (recRef.current) { stopRecording(); return; }
+    if (recStartingRef.current) return; // evita doble clic mientras se pide el micrófono
+    recStartingRef.current = true;
     try {
       if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('no');
       const st = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -225,12 +249,29 @@ export function TriajeView() {
         ? { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 24000 } : {};
       const mr = new MediaRecorder(st, opts);
       const chunks: BlobPart[] = [];
-      mr.ondataavailable = e => chunks.push(e.data);
+      mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
       const ctx = getAudioCtx();
       const an = ctx.createAnalyser();
-      ctx.createMediaStreamSource(st).connect(an);
+      const src = ctx.createMediaStreamSource(st);
+      src.connect(an);
       const arr = new Uint8Array(an.fftSize);
       const t0 = Date.now();
+      mr.onstop = async () => {
+        try { src.disconnect(); } catch {}
+        st.getTracks().forEach(t => t.stop());
+        const dur = Math.round((Date.now() - t0) / 1000);
+        if (!chunks.length) return;
+        try {
+          const url = await blobToDataURL(new Blob(chunks, { type: mr.mimeType || 'audio/webm' }));
+          setAudioResult({ url, dur });
+        } catch {
+          showToast('No se pudo procesar el audio grabado');
+        }
+      };
+      recRef.current = mr;
+      recStreamRef.current = st;
+      mr.start();
+      setRec(mr);
       recTimerRef.current = setInterval(() => {
         an.getByteTimeDomainData(arr);
         let m = 0;
@@ -238,23 +279,13 @@ export function TriajeView() {
         setAudioLevel(Math.min(100, m / 1.28));
         const s = Math.round((Date.now() - t0) / 1000);
         setRecTime(`Grabando ${s} s`);
-        if (s >= 60) mr.stop();
+        if (s >= 60) stopRecording();
       }, 100);
-      mr.onstop = async () => {
-        clearInterval(recTimerRef.current);
-        setAudioLevel(0);
-        st.getTracks().forEach(t => t.stop());
-        const dur = Math.round((Date.now() - t0) / 1000);
-        const url = await blobToDataURL(new Blob(chunks, { type: mr.mimeType }));
-        setAudioResult({ url, dur });
-        setRec(null);
-        setRecTime('');
-      };
-      mr.start();
-      setRec(mr);
     } catch {
       showToast('El micrófono no está disponible; sube un archivo de audio');
       fileAudRef.current?.click();
+    } finally {
+      recStartingRef.current = false;
     }
   }
 

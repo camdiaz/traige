@@ -16,7 +16,7 @@ WORKDIR /app
 COPY backend/package*.json ./
 RUN npm ci
 COPY backend/ ./
-RUN npm run build
+RUN npm run build:tsc
 
 # ── Stage 3: minimal production image ─────────────────────────────────────────
 FROM node:20-slim

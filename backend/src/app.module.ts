@@ -20,7 +20,7 @@ import { TriageReport } from './triage/triage-report.entity';
     TypeOrmModule.forRoot({
       type: 'postgres',
       url: process.env.DATABASE_URL,
-      ssl: process.env.DATABASE_URL?.includes('supabase.co')
+      ssl: process.env.DATABASE_URL?.includes('supabase')
         ? { rejectUnauthorized: false }
         : false,
       entities: [Staff, Patient, TriageReport],
